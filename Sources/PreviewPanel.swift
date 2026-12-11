@@ -174,21 +174,23 @@ struct PreviewView: View {
 /// Thin bar that drains over the time left before the card dismisses itself.
 private struct CountdownBar: View {
     let countdown: PreviewModel.Countdown
-    @State private var fraction: CGFloat = 1
+    // The `State` wrapper type, not the `@State` attribute: since the macOS 27 SDK that attribute is a
+    // macro whose plugin ships only with full Xcode, and this project builds with the Command Line Tools.
+    private let fraction = State<CGFloat>(initialValue: 1)
 
     var body: some View {
         GeometryReader { geometry in
             Capsule()
                 .fill(.tertiary)
-                .frame(width: geometry.size.width * fraction)
+                .frame(width: geometry.size.width * fraction.wrappedValue)
         }
         .frame(height: 3)
         .onChange(of: countdown, initial: true) { _, countdown in
             var reset = Transaction()
             reset.disablesAnimations = true
-            withTransaction(reset) { fraction = 1 }
+            withTransaction(reset) { fraction.wrappedValue = 1 }
             if case .running(_, let seconds) = countdown {
-                withAnimation(.linear(duration: seconds)) { fraction = 0 }
+                withAnimation(.linear(duration: seconds)) { fraction.wrappedValue = 0 }
             }
         }
     }

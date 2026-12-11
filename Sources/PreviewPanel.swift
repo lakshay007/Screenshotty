@@ -11,12 +11,15 @@ final class PreviewPanelController {
     private var hostingView: HoverHostingView<PreviewView>?
     private var dismissTimer: DispatchWorkItem?
 
-    func show(_ screenshot: Screenshot) {
+    func show(_ screenshot: Screenshot, naming: Bool) {
         let panel = self.panel ?? makePanel()
         model.screenshot = screenshot
+        model.fileName = screenshot.url.lastPathComponent
+        model.naming = naming ? .inProgress : .off
         model.onDelete = { [weak self] in
             if screenshot.moveToTrash() {
-                log.info("moved \(screenshot.url.lastPathComponent, privacy: .public) to the Trash")
+                // Private: once renamed, the file name describes the screenshot's content.
+                log.info("moved \(screenshot.url.lastPathComponent, privacy: .private) to the Trash")
             } else {
                 NSSound.beep()
             }
@@ -43,6 +46,16 @@ final class PreviewPanelController {
             panel.animator().setFrame(frame, display: true)
         }
         startCountdown()
+    }
+
+    /// Shows the screenshot's new name, if the card is still showing that screenshot.
+    func namingFinished(for screenshot: Screenshot) {
+        guard model.screenshot === screenshot else { return }
+        let renamed = screenshot.url.lastPathComponent != model.fileName
+        withAnimation(.easeOut(duration: 0.2)) {
+            model.fileName = screenshot.url.lastPathComponent
+            model.naming = renamed ? .renamed : .off
+        }
     }
 
     private func dismiss() {
@@ -122,7 +135,13 @@ final class PreviewModel: ObservableObject {
         case running(id: UUID, seconds: TimeInterval)
     }
 
+    enum Naming {
+        case off, inProgress, renamed
+    }
+
     @Published var screenshot: Screenshot?
+    @Published var fileName = ""
+    @Published var naming: Naming = .off
     @Published var countdown: Countdown = .paused
     var onDelete: () -> Void = {}
     var onKeep: () -> Void = {}
@@ -134,11 +153,14 @@ struct PreviewView: View {
     var body: some View {
         VStack(spacing: 10) {
             thumbnail
-            Label("Copied to clipboard", systemImage: "checkmark.circle.fill")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-                .symbolRenderingMode(.multicolor)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Copied to clipboard", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 12, weight: .medium))
+                    .symbolRenderingMode(.multicolor)
+                fileNameRow
+            }
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 Button(role: .destructive, action: { model.onDelete() }) {
                     Label("Delete", systemImage: "trash").frame(maxWidth: .infinity).foregroundStyle(.red)
@@ -154,6 +176,21 @@ struct PreviewView: View {
         .frame(width: 264)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.separator))
+    }
+
+    /// The file's name: the one macOS gave it, then the one it was renamed to.
+    private var fileNameRow: some View {
+        Label {
+            Text(model.naming == .inProgress ? "Naming…" : model.fileName)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .contentTransition(.opacity)
+        } icon: {
+            Image(systemName: model.naming == .off ? "doc" : "sparkles")
+                .symbolEffect(.pulse, isActive: model.naming == .inProgress)
+        }
+        .font(.system(size: 11))
+        .help(model.fileName)
     }
 
     private var thumbnail: some View {

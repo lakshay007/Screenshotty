@@ -81,6 +81,12 @@ final class ScreenshotWatcher: NSObject {
         log.info("watching \(folder.path, privacy: .public)")
     }
 
+    /// Marks a file name as already seen, so a screenshot this app renames isn't reported again as new
+    /// (it keeps the screenshot marker and its creation date).
+    func ignore(fileName: String) {
+        knownFiles.insert(fileName)
+    }
+
     private func scan() {
         let folder = self.folder
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }

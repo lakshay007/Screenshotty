@@ -11,13 +11,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                          action: #selector(openPrivacySettings), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Launch at Login",
                                        action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+    private let namingItem = NSMenuItem(title: "Name Screenshots by Content",
+                                        action: #selector(toggleNaming), keyEquivalent: "")
+    private let namingStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+
+    private static let namingKey = "nameScreenshots"
+    private var namingEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: Self.namingKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.namingKey) }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setUpStatusItem()
         watcher = ScreenshotWatcher { [weak self] screenshot in
+            guard let self else { return }
             log.info("copied \(screenshot.url.lastPathComponent, privacy: .public)")
             screenshot.copyToClipboard()
-            self?.previewPanel.show(screenshot)
+            let naming = self.namingEnabled && ScreenshotNamer.unavailableReason == nil
+            self.previewPanel.show(screenshot, naming: naming)
+            if naming { self.name(screenshot) }
         }
         watcher.start()
         enableLaunchAtLoginOnFirstRun()
@@ -34,6 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(folderItem)
         menu.addItem(privacyItem)
         menu.addItem(.separator())
+        menu.addItem(namingItem)
+        menu.addItem(namingStatusItem)
         menu.addItem(loginItem)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Screenshotty", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -48,6 +62,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         folderItem.title = watcher.isWatching ? "Watching \(folder)" : "No access to \(folder)"
         privacyItem.isHidden = watcher.isWatching
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+
+        let namingProblem = ScreenshotNamer.unavailableReason
+        namingItem.isEnabled = namingProblem == nil
+        namingItem.state = namingEnabled && namingProblem == nil ? .on : .off
+        namingStatusItem.title = namingProblem ?? ""
+        namingStatusItem.isHidden = namingProblem == nil
+        namingStatusItem.indentationLevel = 1
+    }
+
+    // MARK: Naming
+
+    @objc private func toggleNaming() {
+        namingEnabled.toggle()
+    }
+
+    /// Renames the screenshot after what it shows, in the background. The clipboard and card don't wait for it.
+    private func name(_ screenshot: Screenshot) {
+        let originalName = screenshot.url.lastPathComponent
+        Task { @MainActor [weak self] in
+            let started = Date()
+            let title = await ScreenshotNamer.suggestName(for: screenshot.image)
+            guard let self else { return }
+            // Deleted from the card while the name was being worked out.
+            if let title, !screenshot.isTrashed,
+               screenshot.rename(to: title, reserve: { self.watcher.ignore(fileName: $0) }) {
+                let seconds = Date().timeIntervalSince(started)
+                // The new name describes the screenshot's content, so keep it out of shared logs.
+                log.info("renamed \(originalName, privacy: .public) to \(screenshot.url.lastPathComponent, privacy: .private) in \(seconds, format: .fixed(precision: 2), privacy: .public)s")
+            }
+            self.previewPanel.namingFinished(for: screenshot)
+        }
     }
 
     @objc private func openPrivacySettings() {

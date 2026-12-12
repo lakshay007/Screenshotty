@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let namingItem = NSMenuItem(title: "Name Screenshots by Content",
                                         action: #selector(toggleNaming), keyEquivalent: "")
     private let namingStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let thumbnailItem = NSMenuItem(title: "Turn Off macOS Floating Thumbnail",
+                                           action: #selector(turnOffFloatingThumbnail), keyEquivalent: "")
 
     private static let namingKey = "nameScreenshots"
     private var namingEnabled: Bool {
@@ -33,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         watcher.start()
         enableLaunchAtLoginOnFirstRun()
+        // After launch finishes, so the menu bar icon is already there behind the question.
+        DispatchQueue.main.async { FloatingThumbnail.askToTurnOffOnce() }
     }
 
     // MARK: Menu
@@ -45,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         menu.addItem(folderItem)
         menu.addItem(privacyItem)
+        menu.addItem(thumbnailItem)
         menu.addItem(.separator())
         menu.addItem(namingItem)
         menu.addItem(namingStatusItem)
@@ -61,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let folder = (watcher.folder.path as NSString).abbreviatingWithTildeInPath
         folderItem.title = watcher.isWatching ? "Watching \(folder)" : "No access to \(folder)"
         privacyItem.isHidden = watcher.isWatching
+        thumbnailItem.isHidden = !FloatingThumbnail.isOn
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
 
         let namingProblem = ScreenshotNamer.unavailableReason
@@ -93,6 +99,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             self.previewPanel.namingFinished(for: screenshot)
         }
+    }
+
+    @objc private func turnOffFloatingThumbnail() {
+        FloatingThumbnail.turnOff()
     }
 
     @objc private func openPrivacySettings() {

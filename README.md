@@ -38,20 +38,31 @@ To build it you need the Xcode Command Line Tools (`xcode-select --install`), no
 
 ## Install
 
+### Download
+
+1. Download **Screenshotty-2.0.dmg** from the [latest release](https://github.com/lakshay007/Screenshotty/releases/latest). It's for Macs with Apple silicon.
+2. Open it and drag **Screenshotty** into **Applications**.
+3. Open Screenshotty from Applications. The first time, macOS says it can't verify the app, because the app isn't notarized by Apple. Click **Done**, then go to **System Settings → Privacy & Security**, scroll down to the message about Screenshotty and click **Open Anyway**. (On macOS 14, Control-click the app and choose **Open** instead.) You only do this once.
+
+If you'd rather not, build it yourself from the source below. It's about 750 lines.
+
+### Build from source
+
 ```sh
 git clone https://github.com/lakshay007/Screenshotty.git
 cd Screenshotty
 ./build.sh install
 ```
 
-This builds the app, copies it to `/Applications/Screenshotty.app` and launches it. On first launch it:
+This builds the app, copies it to `/Applications/Screenshotty.app` and launches it. `./build.sh` on its own builds `build/Screenshotty.app` without installing, and `./build.sh dmg` also packs it into a disk image in `build/`.
+
+### First launch
+
+Screenshotty:
 
 - adds itself to your login items, so it starts when you log in (toggle this from the menu bar icon);
-- asks for access to your Desktop folder, which it needs to see new screenshots.
-
-`./build.sh` on its own builds `build/Screenshotty.app` without installing.
-
-**Turn off macOS's floating thumbnail** (⌘⇧5 → Options → Show Floating Thumbnail). While it's on, macOS waits about 5 seconds before saving the file, so everything Screenshotty does waits too.
+- asks for access to your Desktop folder, which it needs to see new screenshots;
+- offers to **turn off macOS's floating thumbnail**, the preview that appears in the corner after a screenshot. While it's on, macOS waits about 5 seconds before saving the file, so the clipboard copy and the name wait too, and you'd see two previews. Turn it back on any time in the Screenshot app (⌘⇧5) under **Options**.
 
 ## How names are chosen
 
@@ -87,6 +98,7 @@ Copying to the clipboard never waits for naming. Even at 100 screenshots a day, 
 The viewfinder icon shows:
 
 - the folder being watched, with a link to the right page in System Settings if the app can't read it;
+- **Turn Off macOS Floating Thumbnail**, only while it's on;
 - **Name Screenshots by Content**, on by default. It's greyed out, with the reason underneath, when naming isn't available (Apple Intelligence off, still downloading, or an older macOS);
 - **Launch at Login**;
 - **Quit**.
@@ -122,7 +134,7 @@ defaults delete local.screenshotty
 
 ## How it works
 
-About 700 lines of Swift, no dependencies, built with `swiftc` (no Xcode project):
+About 750 lines of Swift, no dependencies, built with `swiftc` (no Xcode project):
 
 | File | Role |
 | --- | --- |
@@ -130,8 +142,9 @@ About 700 lines of Swift, no dependencies, built with `swiftc` (no Xcode project
 | `Sources/Screenshot.swift` | Loads a screenshot, copies it to the clipboard, renames it, moves it to the Trash |
 | `Sources/ScreenshotNamer.swift` | Suggests a name: reads the text with Vision, then asks the on-device model |
 | `Sources/PreviewPanel.swift` | The floating card (SwiftUI inside a non-activating panel) |
+| `Sources/FloatingThumbnail.swift` | Checks macOS's floating thumbnail setting and offers to turn it off |
 | `Sources/AppDelegate.swift` | Menu bar item, naming toggle, launch at login |
-| `build.sh` | Compiles the sources, assembles the `.app` bundle, signs it |
+| `build.sh` | Compiles the sources, assembles the `.app` bundle, signs it, and packs the release disk image |
 
 Notes for building with the Command Line Tools only:
 
